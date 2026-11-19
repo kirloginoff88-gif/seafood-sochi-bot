@@ -26,15 +26,47 @@ function label(a, fallback) {
   return [street, area].filter(Boolean).join(', ') || fallback || '';
 }
 
+// Для поиска на карте оставляем только улицу и дом: квартира, подъезд, этаж и домофон карте мешают
+function clean(q) {
+  return String(q || '')
+    .replace(/(^|[\s,;])(квартира|кв\.?|офис|оф\.?|подъезд|под\.|п-д|этаж|эт\.?|домофон|код)\s*[№#]?\s*[0-9a-zа-яё/-]*(?=$|[\s,;])/gi, '$1')
+    .replace(/(^|[\s,])(ул\.|д\.|дом(?=\s))\s*/gi, '$1')
+    .replace(/\s*,(\s*,)+/g, ',').replace(/\s+/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '').trim();
+}
+const withCity = q => (/сочи|адлер|хоста|лоо|дагомыс|поляна|сириус|мацеста|кудепст|эсто-садок/i.test(q) ? q : q + ', Сочи');
+
+// Подсказки при вводе адреса: до 5 вариантов
+async function suggest(q) {
+  q = clean(q).slice(0, 200);
+  if (!config.geocode || q.length < 3) return [];
+  const key = 'geo:s:' + crypto.createHash('sha1').update(q.toLowerCase()).digest('hex').slice(0, 20);
+  const hit = await db.get(key);
+  if (hit) return hit;
+  let items = [];
+  try {
+    const list = await call(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&bounded=1&viewbox=${VIEWBOX}&q=${encodeURIComponent(withCity(q))}`);
+    const seen = new Set();
+    for (const r of list || []) {
+      const l = label(r.address, '');
+      if (!l || seen.has(l)) continue;
+      seen.add(l);
+      items.push({ label: l, lat: +r.lat, lon: +r.lon, house: !!(r.address && r.address.house_number) });
+      if (items.length >= 5) break;
+    }
+  } catch (e) { console.warn('[geocode]', e.message); return []; }
+  await db.set(key, items, { ex: TTL }).catch(() => {});
+  return items;
+}
+
 async function search(q) {
-  q = String(q || '').trim().slice(0, 200);
+  q = clean(q).slice(0, 200);
   if (!config.geocode || q.length < 4) return null;
   const key = 'geo:q:' + crypto.createHash('sha1').update(q.toLowerCase()).digest('hex').slice(0, 20);
   const hit = await db.get(key);
   if (hit) return hit.found ? hit : null;
   let res = null;
   try {
-    const query = /сочи|адлер|хоста|лоо|дагомыс|поляна|сириус/i.test(q) ? q : q + ', Сочи';
+    const query = withCity(q);
     const list = await call(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1&bounded=1&viewbox=${VIEWBOX}&q=${encodeURIComponent(query)}`);
     if (list && list[0]) res = { found: true, lat: +list[0].lat, lon: +list[0].lon, label: label(list[0].address, list[0].display_name) };
   } catch (e) { console.warn('[geocode]', e.message); return null; }
@@ -56,4 +88,4 @@ async function reverse(lat, lon) {
   } catch (e) { console.warn('[geocode]', e.message); return null; }
 }
 
-module.exports = { search, reverse, label };
+module.exports = { search, suggest, reverse, label, clean };

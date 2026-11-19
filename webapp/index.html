@@ -217,6 +217,19 @@ img{display:block;max-width:100%}
 .f input,.f textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:12px;font-size:15px;color:var(--ink);outline:0}
 .f input:focus,.f textarea:focus{border-color:var(--sea)}
 .f textarea{min-height:76px;resize:vertical}
+.f.ad{position:relative}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.row3 input{padding:11px 10px}
+.row3 .mini{display:flex;flex-direction:column;gap:4px;font-weight:600}
+.row3 .mini small{font-size:11.5px;color:var(--muted);font-weight:700}
+.sug{position:absolute;left:0;right:0;top:100%;z-index:20;margin-top:-8px;background:var(--card);border:1px solid var(--line);border-radius:13px;box-shadow:0 10px 28px rgba(0,0,0,.14);overflow:hidden}
+.sug button{display:flex;gap:8px;align-items:flex-start;width:100%;text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);font-size:14px;color:var(--ink);line-height:1.3}
+.sug button:last-child{border-bottom:0}
+.sug button:active,.sug button:hover{background:var(--sea-soft)}
+.sug small{display:block;color:var(--muted);font-size:12px}
+.sug .none{padding:10px 12px;font-size:13px;color:var(--muted)}
+.chk{position:relative}
+.chk .sug{margin-top:4px}
 .f .err{font-size:12.5px;color:var(--coral2);font-weight:600}
 .chips{display:flex;flex-wrap:wrap;gap:7px}
 .chip{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:8px 12px;font-size:13.5px;font-weight:600;color:var(--body)}
@@ -625,7 +638,8 @@ function renderForm(){
   var s=DATA, v=$('formView'), t=totals(), b=bonusAvail(t.sum);
   form.name = form.name!=null ? form.name : (profile.name||'');
   form.phone = form.phone!=null ? form.phone : (profile.phone||'');
-  form.address = form.address!=null ? form.address : (profile.address||'');
+  if(!form.addr) form.addr=loadAddr();
+  form.address = composeAddr();
   form.time = form.time || s.timeSlots[0];
   form.pay = form.pay || s.payments[0];
   if(!b) form.useBonus=false;
@@ -633,16 +647,28 @@ function renderForm(){
     (b?'<button type="button" class="toggle'+(form.useBonus?' on':'')+'" id="bonusTg"><span class="ic">💎</span><div><b>Списать '+b+' '+P.plural(b,'бонус','бонуса','бонусов')+'</b><small>Скидка '+P.rub(b)+' · на счёте '+ACC.bonus.balance+'</small></div><span class="sw"></span></button>':'')+
     field('name','Имя','text','Как к вам обращаться','name')+
     field('phone','Телефон','tel','+7 900 000-00-00','tel')+
-    '<div class="f"><label for="f-address">Адрес доставки</label><textarea id="f-address" placeholder="Улица, дом, квартира, подъезд">'+esc(form.address)+'</textarea><span class="err" id="e-address"></span>'+
-    (hasZones()?'<div class="zchip" id="zoneBox"></div>':'')+'</div>'+
+    '<div class="f ad"><label for="f-street">Адрес доставки</label><input id="f-street" type="text" autocomplete="off" placeholder="Улица и дом, например: Навагинская 9" value="'+esc(form.addr.street)+'"><div class="sug" id="sug" hidden></div><span class="err" id="e-address"></span></div>'+
+    '<div class="f"><div class="row3">'+
+      '<label class="mini"><small>Кв. / офис</small><input id="f-apt" type="text" placeholder="—" value="'+esc(form.addr.apt)+'"></label>'+
+      '<label class="mini"><small>Подъезд</small><input id="f-ent" type="text" inputmode="numeric" placeholder="—" value="'+esc(form.addr.ent)+'"></label>'+
+      '<label class="mini"><small>Этаж</small><input id="f-floor" type="text" inputmode="numeric" placeholder="—" value="'+esc(form.addr.floor)+'"></label>'+
+    '</div>'+(hasZones()?'<div class="zchip" id="zoneBox"></div>':'')+'</div>'+
     '<div class="f"><label>Когда доставить</label><div class="chips">'+s.timeSlots.map(function(t){return '<button type="button" class="chip'+(t===form.time?' on':'')+'" data-time="'+esc(t)+'">'+esc(t)+'</button>';}).join('')+'</div></div>'+
     '<div class="f"><label>Оплата при получении</label><div class="chips">'+s.payments.map(function(t){return '<button type="button" class="chip'+(t===form.pay?' on':'')+'" data-pay="'+esc(t)+'">'+esc(t)+'</button>';}).join('')+'</div></div>'+
     '<div class="f"><label for="f-comment">Комментарий</label><textarea id="f-comment" placeholder="Например: разделать форель на стейки">'+esc(form.comment||'')+'</textarea></div>'+
     '<div class="card" style="padding:10px 14px" id="sumBox"></div>'+benefitHtml(benefit(t.lines))+
     '<p class="muted">'+esc(s.settings.delivery||'')+' Менеджер позвонит, подтвердит вес и итог до отправки.</p>'+
     '<div class="warn" id="formErr" hidden></div>';
-  ['name','phone','address','comment'].forEach(function(k){ var el=$('f-'+k); el.addEventListener('input',function(){ form[k]=el.value; var e=$('e-'+k); if(e) e.textContent=''; if(k==='address') addressChanged(); }); });
-  if(hasZones() && !form.geo){ var saved=store('geo_'+PLATFORM); if(saved && saved.address===form.address) form.geo=saved.geo; else if(form.address) addressChanged(true); }
+  ['name','phone','comment'].forEach(function(k){ var el=$('f-'+k); el.addEventListener('input',function(){ form[k]=el.value; var e=$('e-'+k); if(e) e.textContent=''; }); });
+  ['apt','ent','floor'].forEach(function(k){ var el=$('f-'+k); el.addEventListener('input',function(){ form.addr[k]=el.value; form.address=composeAddr(); saveAddr(); }); });
+  var st=$('f-street');
+  st.addEventListener('input',function(){ form.addr.street=st.value; form.address=composeAddr(); $('e-address').textContent=''; saveAddr(); if(hasZones()) addressChanged(); });
+  attachSuggest(st,$('sug'),function(it){
+    form.addr.street=it.label+(it.house?'':', '); st.value=form.addr.street; form.address=composeAddr(); saveAddr();
+    if(it.house){ form.geo={lat:it.lat,lon:it.lon}; store('geo_'+PLATFORM,{address:form.addr.street,geo:form.geo}); clearTimeout(geoT); renderZoneBox(); renderSum(); renderBar(); $('f-apt').focus(); }
+    else { st.focus(); if(hasZones()) addressChanged(); }
+  });
+  if(hasZones() && !form.geo){ var saved=store('geo_'+PLATFORM); if(saved && saved.address===form.addr.street) form.geo=saved.geo; else if(form.addr.street) addressChanged(true); }
   renderZoneBox(); renderSum(); renderBar();
 }
 function renderSum(){
@@ -671,19 +697,20 @@ function renderZoneBox(){
   var el=$('zoneBox'); if(!el) return;
   var z=zoneAt(form.geo);
   el.className='zchip'+(form.geo&&!z?' bad':'');
-  el.innerHTML=(geoBusy?'<span>Ищем адрес на карте…</span>':zoneHtml(form.geo))+'<button type="button" class="pick" data-pick>🗺 '+(form.geo?'Уточнить на карте':'Указать на карте')+'</button>';
+  var miss=!geoBusy && !form.geo && geoMiss && String(form.addr&&form.addr.street||'').trim().length>=6;
+  el.innerHTML=(geoBusy?'<span>Ищем адрес на карте…</span>':miss?'<span>📍 Адрес записали. Не нашли его на карте — стоимость доставки подтвердит менеджер</span>':zoneHtml(form.geo))+'<button type="button" class="pick" data-pick>🗺 '+(form.geo?'Уточнить на карте':'Указать на карте')+'</button>';
 }
-var geoT=null, geoBusy=false;
+var geoT=null, geoBusy=false, geoMiss=false;
 function addressChanged(now){
-  form.geo=null; clearTimeout(geoT);
-  var q=String(form.address||'').trim();
+  form.geo=null; geoMiss=false; clearTimeout(geoT);
+  var q=String(form.addr?form.addr.street:form.address||'').trim();
   if(q.length<6){ renderZoneBox(); renderSum(); renderBar(); return; }
   geoT=setTimeout(function(){
     geoBusy=true; renderZoneBox();
     fetch(BASE+'api/geocode?q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(r){
       geoBusy=false;
-      if(r.ok && String(form.address||'').trim()===q){ form.geo={lat:r.lat,lon:r.lon}; store('geo_'+PLATFORM,{address:form.address,geo:form.geo}); }
-      renderZoneBox(); renderSum(); renderBar();
+      if(r.ok && String(form.addr.street||'').trim()===q){ form.geo={lat:r.lat,lon:r.lon}; store('geo_'+PLATFORM,{address:form.addr.street,geo:form.geo}); }
+      geoMiss=!r.ok; renderZoneBox(); renderSum(); renderBar();
     }).catch(function(){ geoBusy=false; renderZoneBox(); });
   }, now?50:1200);
 }
@@ -713,7 +740,7 @@ var DMAP=null, DPIN=null;
 function renderDelivery(){
   var v=$('deliveryView'), s=DATA.settings;
   v.innerHTML='<h1>Доставка</h1>'+
-    (hasZones()?'<div class="chk"><input id="dq" type="search" placeholder="Улица и дом — проверим зону" autocomplete="street-address"><button class="btn" data-dfind>Найти</button></div>'+
+    (hasZones()?'<div class="chk"><input id="dq" type="search" placeholder="Улица и дом — проверим зону" autocomplete="off"><button class="btn" data-dfind>Найти</button><div class="sug" id="dsug" hidden></div></div>'+
     '<div id="dres" hidden></div><div class="map" id="dmap"></div>'+
     '<p class="muted">Нажмите на карту, чтобы проверить любую точку.'+(navigator.geolocation?' <button class="link" data-dme style="padding:0">📍 Где я?</button>':'')+'</p>'+
     '<h2>Зоны и тарифы</h2><div class="zlist">'+DATA.zones.map(function(z){ return '<div class="zl"><i style="background:'+esc(z.color)+'"></i><div><b>'+esc(z.name)+'</b><small>'+esc(Zones.tariff(z))+(z.eta?' · '+esc(z.eta):'')+'</small></div></div>'; }).join('')+'</div>'+
@@ -721,6 +748,7 @@ function renderDelivery(){
     '<h2>Условия</h2><div class="card" style="padding:12px 14px;font-size:14px">'+esc(s.delivery||'Доставляем по Сочи.')+'<p class="muted" style="margin:8px 0 0">💳 '+esc(s.payment||'')+'</p></div>'+contactsHtml(s);
   DMAP=null; DPIN=null;
   if(!hasZones()) return;
+  attachSuggest($('dq'),$('dsug'),function(it){ $('dq').value=it.label; if(it.house) checkPoint({lat:it.lat,lon:it.lon},false,it.label); else $('dq').focus(); });
   loadLeaflet().then(function(){ if(screen!=='delivery') return; DMAP=mkMap($('dmap')); DMAP.on('click',function(e){ checkPoint({lat:e.latlng.lat,lon:e.latlng.lng},true); }); })
     .catch(function(){ $('dmap').innerHTML='<div class="empty">Карта не загрузилась — проверьте интернет</div>'; });
 }
@@ -768,12 +796,52 @@ function closePicker(ok){
   var el=$('picker'); if(!el) return;
   if(ok && PGEO){
     form.geo=PGEO;
-    if(PLABEL && (!String(form.address||'').trim() || form.address.length<6)){ form.address=PLABEL+', кв. '; var a=$('f-address'); if(a){ a.value=form.address; a.focus(); } }
-    store('geo_'+PLATFORM,{address:form.address,geo:form.geo});
+    if(PLABEL && String(form.addr.street||'').trim().length<6){ form.addr.street=PLABEL; form.address=composeAddr(); saveAddr(); var a=$('f-street'); if(a) a.value=PLABEL; var ap=$('f-apt'); if(ap) ap.focus(); }
+    geoMiss=false; store('geo_'+PLATFORM,{address:form.addr.street,geo:form.geo});
     renderZoneBox(); renderSum(); renderBar();
   }
   if(PMAP){ PMAP.remove(); PMAP=null; }
   el.remove(); showBack(true);
+}
+/* адрес по частям: улица и дом + квартира, подъезд, этаж */
+function loadAddr(){
+  var a=store('addr_'+PLATFORM), full=profile.address||'';
+  if(a && a.street!=null && (!full || composeAddr(a)===full)) return {street:a.street||'',apt:a.apt||'',ent:a.ent||'',floor:a.floor||''};
+  var m={street:full,apt:'',ent:'',floor:''};
+  full.replace(/,?\s*(кв\.?|квартира|оф\.?|офис)\s*([\wа-яё/-]+)/i,function(s,k,v){ m.apt=v; m.street=m.street.replace(s,''); });
+  full.replace(/,?\s*(подъезд|под\.)\s*(\d+)/i,function(s,k,v){ m.ent=v; m.street=m.street.replace(s,''); });
+  full.replace(/,?\s*(этаж|эт\.)\s*(\d+)/i,function(s,k,v){ m.floor=v; m.street=m.street.replace(s,''); });
+  m.street=m.street.replace(/[\s,]+$/,'').trim();
+  return m;
+}
+function composeAddr(a){
+  a=a||form.addr||{}; var p=[String(a.street||'').trim().replace(/[\s,]+$/,'')];
+  if(String(a.apt||'').trim()) p.push('кв. '+String(a.apt).trim());
+  if(String(a.ent||'').trim()) p.push('подъезд '+String(a.ent).trim());
+  if(String(a.floor||'').trim()) p.push('этаж '+String(a.floor).trim());
+  return p.filter(Boolean).join(', ');
+}
+function saveAddr(){ store('addr_'+PLATFORM,form.addr); }
+// Подсказки адресов при вводе (OpenStreetMap, район Сочи)
+function attachSuggest(input, box, onPick){
+  var t=null, items=[], seq=0;
+  function hide(){ box.hidden=true; }
+  input.addEventListener('input',function(){
+    clearTimeout(t); var q=input.value.trim(), my=++seq;
+    if(q.length<3){ hide(); return; }
+    t=setTimeout(function(){
+      fetch(BASE+'api/geocode?list=1&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(r){
+        if(my!==seq || document.activeElement!==input) return;
+        items=(r&&r.items)||[];
+        box.innerHTML=items.length?items.map(function(it,i){ return '<button type="button" data-si="'+i+'"><span>📍</span><span>'+esc(it.label)+(it.house?'':'<small>Допишите номер дома</small>')+'</span></button>'; }).join(''):'<div class="none">Подсказок нет — просто допишите адрес полностью</div>';
+        box.hidden=false;
+      }).catch(hide);
+    },450);
+  });
+  box.addEventListener('mousedown',function(e){ e.preventDefault(); });
+  box.addEventListener('click',function(e){ var b=e.target.closest('[data-si]'); if(!b) return; hide(); onPick(items[+b.dataset.si]); haptic(); });
+  input.addEventListener('blur',function(){ setTimeout(hide,150); });
+  input.addEventListener('keydown',function(e){ if(e.key==='Escape') hide(); });
 }
 function field(k,label,type,ph,ac){
   return '<div class="f"><label for="f-'+k+'">'+label+'</label><input id="f-'+k+'" type="'+type+'" autocomplete="'+ac+'" placeholder="'+ph+'" value="'+esc(form[k]||'')+'"><span class="err" id="e-'+k+'"></span></div>';
@@ -784,7 +852,8 @@ function submit(){
   var bad=false;
   if(!String(form.name||'').trim()){ $('e-name').textContent='Укажите имя'; bad=true; }
   if(String(form.phone||'').replace(/\D/g,'').length<10){ $('e-phone').textContent='Нужно 10–11 цифр'; bad=true; }
-  if(String(form.address||'').trim().length<5){ $('e-address').textContent='Укажите адрес'; bad=true; }
+  form.address=composeAddr();
+  if(String(form.addr.street||'').trim().length<5){ $('e-address').textContent='Укажите улицу и дом'; bad=true; }
   if(!bad && hasZones() && DATA.zoneStrict && form.geo && !zoneAt(form.geo)){ $('e-address').textContent='Этот адрес вне зон доставки'; bad=true; }
   if(bad){ haptic('error'); return; }
   sending=true; $('barBtn').disabled=true; $('barGo').textContent='Отправляем…';

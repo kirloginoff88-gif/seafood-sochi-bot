@@ -48,7 +48,7 @@ function auth(body) {
 
 // Не больше 15 заказов в час с одного IP
 const limited = limiter(15, 3600e3);
-const geoLimited = limiter(40, 600e3);
+const geoLimited = limiter(150, 600e3); // подсказки при вводе адреса — несколько запросов на заказ
 
 function publicCatalog() {
   const c = catalog.get();
@@ -161,6 +161,7 @@ async function route(req, res) {
     if (geoLimited(clientIp(req))) return json(res, 429, { ok: false, error: 'Слишком много запросов, попробуйте через минуту' });
     const geo = require('./geocode');
     const lat = url.searchParams.get('lat'), lon = url.searchParams.get('lon');
+    if (url.searchParams.get('list')) return json(res, 200, { ok: true, items: await geo.suggest(url.searchParams.get('q')) });
     const r = lat && lon ? await geo.reverse(lat, lon) : await geo.search(url.searchParams.get('q'));
     return json(res, 200, r ? { ok: true, ...r } : { ok: false });
   }

@@ -905,3 +905,25 @@ test('Рассылки: сегменты, отписка, заблокирова
     assert.ok(aud.find(c => c.key === 'tg:9502').noNews);
   } finally { srv.close(); delete process.env.BROADCAST_INLINE; }
 });
+
+test('Адрес вручную: очистка для поиска на карте, подсказки, бот принимает текст', async () => {
+  const geo = require('../src/geocode');
+  assert.equal(geo.clean('ул. Навагинская, д. 9, кв. 12, подъезд 2, этаж 4'), 'Навагинская, 9');
+  assert.equal(geo.clean('Курортный проспект 75 оф 3 домофон 12К'), 'Курортный проспект 75');
+  const { srv, req } = await startServer();
+  try {
+    const r = (await req('GET', '/api/geocode?list=1&q=' + encodeURIComponent('Навагинская'))).body;
+    assert.deepEqual(r, { ok: true, items: [] }); // в тестах карта отключена (GEOCODE=0)
+  } finally { srv.close(); }
+  // в боте адрес можно просто написать сообщением
+  const p = catalog.get().products.find(x => !x.out && x.price > 0);
+  await patchUser('tg', '9601', { cart: { [p.id]: p.unit === 'кг' ? 1000 : 1 } });
+  await say('tg', 9601, 9601, { type: 'callback', data: 'co' });
+  await say('tg', 9601, 9601, { type: 'text', text: 'Анна' });
+  await say('tg', 9601, 9601, { type: 'text', text: '+7 918 123-45-67' });
+  const u = await store.getUser('tg', '9601');
+  assert.equal(u.step, 'address');
+  const c = await say('tg', 9601, 9601, { type: 'text', text: 'Навагинская 9, кв. 12, подъезд 2' });
+  assert.match(c.replies[0].text, /Адрес: Навагинская 9, кв\. 12, подъезд 2 ✓/);
+  assert.equal((await store.getUser('tg', '9601')).draft.address, 'Навагинская 9, кв. 12, подъезд 2');
+});

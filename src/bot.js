@@ -256,7 +256,7 @@ function checkoutView(u) {
     case 'phone':
       return { text: `<b>Шаг 2 из 6.</b> Телефон для связи — нажмите кнопку или введите номер.`, buttons: [[{ text: '📱 Отправить мой номер', contact: true }], ...(pr.phone ? [[{ text: `Тот же: ${pr.phone}`, cb: 'ph' }]] : []), [cancel]] };
     case 'address':
-      return { text: `<b>Шаг 3 из 6.</b> Адрес доставки: улица, дом, квартира, подъезд. Можно отправить геоточку.`, buttons: [[{ text: '📍 Отправить геоточку', location: true }], ...(pr.address ? [[{ text: `Прошлый: ${pr.address.slice(0, 40)}`, cb: 'ad' }]] : []), [cancel]] };
+      return { text: `<b>Шаг 3 из 6.</b> Напишите адрес доставки сообщением: улица, дом, квартира, подъезд, этаж.\n<i>Например: Навагинская 9, кв. 12, подъезд 2, этаж 4</i>\n\nИли нажмите кнопку ниже — отправим вашу геоточку.`, buttons: [[{ text: '📍 Отправить геоточку', location: true }], ...(pr.address ? [[{ text: `Прошлый: ${pr.address.slice(0, 40)}`, cb: 'ad' }]] : []), [cancel]] };
     case 'time':
       return { text: `<b>Шаг 4 из 6.</b> Когда удобно получить заказ?`, buttons: [...pairs(config.timeSlots.map((t, i) => ({ text: t, cb: `t:${i}` }))), [cancel]] };
     case 'pay':
@@ -302,7 +302,7 @@ function zoneNote(u) {
   const zones = catalog.get().zones || [];
   if (!zones.length) return '';
   const g = u.draft.geo;
-  if (!g) return '\n🚚 Стоимость доставки подтвердит менеджер.';
+  if (!g) return '\n🚚 Адрес записали. Стоимость доставки подтвердит менеджер.';
   const z = Z.find(zones, g.lat, g.lon);
   if (!z) return '\n⚠️ Похоже, адрес вне наших зон доставки — менеджер свяжется и согласует условия.';
   return `\n🚚 Зона «${esc(z.name)}»: ${esc(Z.tariff(z))}.`;
