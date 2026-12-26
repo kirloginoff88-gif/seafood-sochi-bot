@@ -258,7 +258,7 @@ function checkoutView(u) {
     case 'address':
       return { text: `<b>Шаг 3 из 6.</b> Напишите адрес доставки сообщением: улица, дом, квартира, подъезд, этаж.\n<i>Например: Навагинская 9, кв. 12, подъезд 2, этаж 4</i>\n\nИли нажмите кнопку ниже — отправим вашу геоточку.`, buttons: [[{ text: '📍 Отправить геоточку', location: true }], ...(pr.address ? [[{ text: `Прошлый: ${pr.address.slice(0, 40)}`, cb: 'ad' }]] : []), [cancel]] };
     case 'time':
-      return { text: `<b>Шаг 4 из 6.</b> Когда удобно получить заказ?`, buttons: [...pairs(config.timeSlots.map((t, i) => ({ text: t, cb: `t:${i}` }))), [cancel]] };
+      return { text: `<b>Шаг 4 из 6.</b> Когда удобно получить заказ?`, buttons: [...pairs(config.timeSlots.map((t, i) => ({ text: t, cb: `t:${i}` })).filter(x => orders.availableTimeSlots([x.text]).length)), [cancel]] };
     case 'pay':
       return { text: `<b>Шаг 5 из 6.</b> Как удобнее оплатить?`, buttons: [...config.payments.map((t, i) => [{ text: t, cb: `py:${i}` }]), [cancel]] };
     case 'comment':
@@ -417,7 +417,7 @@ async function onText(u, ev, ctx) {
       await ctx.reply({ text: `📍 Адрес: ${esc(u.draft.address)} ✓${zoneNote(u)}` });
       return ctx.reply(nextStep(u));
     case 'comment': u.draft.comment = t.slice(0, 500); return ctx.reply(nextStep(u));
-    case 'time': u.draft.time = t.slice(0, 80); return ctx.reply(nextStep(u));
+    case 'time': if (orders.deliveryAfterCutoff() && orders.isSameDayTime(t)) return ctx.reply({ text: 'После 15:00 МСК выберите доставку на завтра.', buttons: [...pairs(config.timeSlots.map((slot, i) => ({ text: slot, cb: `t:${i}` })).filter(x => orders.availableTimeSlots([x.text]).length))] }); u.draft.time = t.slice(0, 80); return ctx.reply(nextStep(u));
     case 'question': return sendQuestion(u, ev, ctx, t);
     case 'search': u.step = null; return ctx.reply(searchResultsView(u, t));
   }
@@ -482,14 +482,14 @@ async function onCallback(u, ev, ctx) {
     case 'nm': if (u.step !== 'name') return; u.draft.name = u.draft.suggestName; return ctx.edit(nextStep(u));
     case 'ph': if (u.step !== 'phone') return; u.draft.phone = u.profile.phone; await ctx.reply({ text: `📱 Телефон: ${esc(u.draft.phone)} ✓` }); return ctx.reply(nextStep(u));
     case 'ad': if (u.step !== 'address') return; u.draft.address = u.profile.address; await ctx.reply({ text: `📍 Адрес: ${esc(u.draft.address)} ✓` }); return ctx.reply(nextStep(u));
-    case 't': if (u.step !== 'time') return; u.draft.time = config.timeSlots[+a] || config.timeSlots[0]; return ctx.edit(nextStep(u));
+    case 't': if (u.step !== 'time') return; { const selected = config.timeSlots[+a]; if (!selected || !orders.availableTimeSlots([selected]).length) return ctx.edit(nextStep(u)); u.draft.time = selected; return ctx.edit(nextStep(u)); }
     case 'py': if (u.step !== 'pay') return; u.draft.pay = config.payments[+a] || config.payments[0]; return ctx.edit(nextStep(u));
     case 'nc': if (u.step !== 'comment') return; u.draft.comment = ''; return ctx.edit(nextStep(u));
     case 'ok': {
       if (u.step !== 'confirm') return ctx.toast('Заказ уже оформлен');
       const d = u.draft;
       const r = await orders.create({ user: u, platform: u.platform, userId: u.userId, chatId: u.chatId, username: u.username, source: 'chat', verified: true, cart: u.cart, name: d.name, phone: d.phone, address: d.address, time: d.time, pay: d.pay, comment: d.comment, useBonus: !!d.useBonus, geo: d.geo });
-      if (!r.ok) return ctx.reply({ text: '⚠️ ' + r.errors.join('\n'), buttons: [[{ text: '🛒 Корзина', cb: 'cart' }]] });
+      if (!r.ok) { if (r.errors.some(e => e.includes('После 15:00 МСК'))) { u.step = 'time'; return ctx.reply({ text: '⚠️ ' + r.errors.join('\n'), buttons: nextStep(u).buttons }); } return ctx.reply({ text: '⚠️ ' + r.errors.join('\n'), buttons: [[{ text: '🛒 Корзина', cb: 'cart' }]] }); }
       u.step = null; u.draft = {};
       return ctx.edit({ text: orders.customerText(r.order), buttons: [[{ text: '🐟 В каталог', cb: 'cats' }, { text: '📞 Менеджер', cb: 'ct' }]] });
     }
