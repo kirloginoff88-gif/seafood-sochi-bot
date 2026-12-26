@@ -1,5 +1,6 @@
 // Заказы: проверка корзины, сохранение, уведомления менеджерам и покупателю, Битрикс24.
 const P = require('./shared/pricing');
+const config = require('./config');
 const catalog = require('./catalog');
 const store = require('./store');
 const hub = require('./hub');
@@ -42,11 +43,11 @@ function isSameDayTime(time) {
 }
 
 function availableTimeSlots(slots, now = new Date()) {
-  return deliveryAfterCutoff(now) ? slots.filter(t => !isSameDayTime(t)) : slots;
+  return deliveryAfterCutoff(now) ? slots.filter(t => /^Завтра(?:\s|$)/i.test(String(t).trim())) : slots;
 }
 
 function deliveryTimeError(time, now = new Date()) {
-  return deliveryAfterCutoff(now) && (!String(time || '').trim() || isSameDayTime(time))
+  return deliveryAfterCutoff(now) && !availableTimeSlots(config.timeSlots, now).includes(String(time || '').trim())
     ? 'После 15:00 МСК доставка возможна только на следующий день. Выберите время на завтра.' : null;
 }
 
