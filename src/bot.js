@@ -417,7 +417,7 @@ async function onText(u, ev, ctx) {
       await ctx.reply({ text: `📍 Адрес: ${esc(u.draft.address)} ✓${zoneNote(u)}` });
       return ctx.reply(nextStep(u));
     case 'comment': u.draft.comment = t.slice(0, 500); return ctx.reply(nextStep(u));
-    case 'time': if (orders.deliveryAfterCutoff() && orders.isSameDayTime(t)) return ctx.reply({ text: 'После 15:00 МСК выберите доставку на завтра.', buttons: [...pairs(config.timeSlots.map((slot, i) => ({ text: slot, cb: `t:${i}` })).filter(x => orders.availableTimeSlots([x.text]).length))] }); u.draft.time = t.slice(0, 80); return ctx.reply(nextStep(u));
+    case 'time': if (orders.deliveryAfterCutoff() && !orders.availableTimeSlots(config.timeSlots).includes(t)) return ctx.reply({ text: 'После 15:00 МСК выберите доставку на завтра.', buttons: [...pairs(config.timeSlots.map((slot, i) => ({ text: slot, cb: `t:${i}` })).filter(x => orders.availableTimeSlots([x.text]).length))] }); u.draft.time = t.slice(0, 80); return ctx.reply(nextStep(u));
     case 'question': return sendQuestion(u, ev, ctx, t);
     case 'search': u.step = null; return ctx.reply(searchResultsView(u, t));
   }
