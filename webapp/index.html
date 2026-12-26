@@ -634,13 +634,19 @@ function renderCart(){
 }
 
 /* ---------- оформление ---------- */
+function deliveryAfterCutoff(){
+  return Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Moscow',hour:'2-digit',hourCycle:'h23'}).format(new Date()))>=15;
+}
+function availableTimeSlots(){
+  return deliveryAfterCutoff() ? DATA.timeSlots.filter(function(t){return /^Завтра(?:\s|$)/i.test(t.trim());}) : DATA.timeSlots;
+}
 function renderForm(){
-  var s=DATA, v=$('formView'), t=totals(), b=bonusAvail(t.sum);
+  var s=DATA, v=$('formView'), t=totals(), b=bonusAvail(t.sum), slots=availableTimeSlots();
   form.name = form.name!=null ? form.name : (profile.name||'');
   form.phone = form.phone!=null ? form.phone : (profile.phone||'');
   if(!form.addr) form.addr=loadAddr();
   form.address = composeAddr();
-  form.time = form.time || s.timeSlots[0];
+  if(!slots.includes(form.time)) form.time=slots[0]||'';
   form.pay = form.pay || s.payments[0];
   if(!b) form.useBonus=false;
   v.innerHTML='<h1>Оформление</h1>'+
@@ -653,7 +659,7 @@ function renderForm(){
       '<label class="mini"><small>Подъезд</small><input id="f-ent" type="text" inputmode="numeric" placeholder="—" value="'+esc(form.addr.ent)+'"></label>'+
       '<label class="mini"><small>Этаж</small><input id="f-floor" type="text" inputmode="numeric" placeholder="—" value="'+esc(form.addr.floor)+'"></label>'+
     '</div>'+(hasZones()?'<div class="zchip" id="zoneBox"></div>':'')+'</div>'+
-    '<div class="f"><label>Когда доставить</label><div class="chips">'+s.timeSlots.map(function(t){return '<button type="button" class="chip'+(t===form.time?' on':'')+'" data-time="'+esc(t)+'">'+esc(t)+'</button>';}).join('')+'</div></div>'+
+    '<div class="f"><label>Когда доставить</label><div class="chips">'+slots.map(function(t){return '<button type="button" class="chip'+(t===form.time?' on':'')+'" data-time="'+esc(t)+'">'+esc(t)+'</button>';}).join('')+'</div></div>'+
     '<div class="f"><label>Оплата при получении</label><div class="chips">'+s.payments.map(function(t){return '<button type="button" class="chip'+(t===form.pay?' on':'')+'" data-pay="'+esc(t)+'">'+esc(t)+'</button>';}).join('')+'</div></div>'+
     '<div class="f"><label for="f-comment">Комментарий</label><textarea id="f-comment" placeholder="Например: разделать форель на стейки">'+esc(form.comment||'')+'</textarea></div>'+
     '<div class="card" style="padding:10px 14px" id="sumBox"></div>'+benefitHtml(benefit(t.lines))+
@@ -856,6 +862,7 @@ function submit(){
   if(String(form.addr.street||'').trim().length<5){ $('e-address').textContent='Укажите улицу и дом'; bad=true; }
   if(!bad && hasZones() && DATA.zoneStrict && form.geo && !zoneAt(form.geo)){ $('e-address').textContent='Этот адрес вне зон доставки'; bad=true; }
   if(bad){ haptic('error'); return; }
+  if(!availableTimeSlots().includes(form.time)){ renderForm(); var e=$('formErr'); e.textContent='После 15:00 МСК выберите доставку на завтра.'; e.hidden=false; return; }
   sending=true; $('barBtn').disabled=true; $('barGo').textContent='Отправляем…';
   var sum=totals().sum, hb=benefit(totals().lines);
   api('POST','api/order',{ cart:cart, order:{ name:form.name, phone:form.phone, address:form.address, time:form.time, pay:form.pay, comment:form.comment||'', useBonus:!!form.useBonus, geo:form.geo||null } })

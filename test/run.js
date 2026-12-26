@@ -50,6 +50,23 @@ const hub = require('../src/hub');
 const bot = require('../src/bot');
 const store = require('../src/store');
 const config = require('../src/config');
+const orders = require('../src/orders');
+
+test('доставка после 15:00 МСК доступна только на следующий день', () => {
+  const before = new Date('2026-06-01T11:59:59Z'); // 14:59:59 МСК
+  const cutoff = new Date('2026-06-01T12:00:00Z'); // 15:00 МСК
+  const slots = ['Сегодня 15:00–21:00', 'Завтра 9:00–13:00'];
+  assert.equal(orders.deliveryAfterCutoff(before), false);
+  assert.equal(orders.deliveryAfterCutoff(cutoff), true);
+  assert.deepEqual(orders.availableTimeSlots(slots, before), slots);
+  assert.deepEqual(orders.availableTimeSlots(slots, cutoff), ['Завтра 9:00–13:00']);
+  assert.match(orders.deliveryTimeError('Сегодня 15:00–21:00', cutoff), /только на следующий день/);
+  assert.match(orders.deliveryTimeError('Как можно скорее', cutoff), /только на следующий день/);
+  assert.match(orders.deliveryTimeError('Через час', cutoff), /только на следующий день/);
+  assert.match(orders.deliveryTimeError('Завтра ночью', cutoff), /только на следующий день/);
+  assert.equal(orders.deliveryTimeError('Завтра 9:00–13:00', cutoff), null);
+  assert.equal(orders.deliveryTimeError('Сегодня 15:00–21:00', before), null);
+});
 
 // ---- поддельные платформы: всё, что бот отправляет, складываем в outbox
 const outbox = [];
@@ -206,7 +223,7 @@ test('чат-бот: от /start до заказа, менеджер подтв�
   assert.match(last(c).text, /Шаг 3 из 6/);
   c = await say('tg', 1, 1, { type: 'text', text: 'Навагинская, 9, кв 12' });
   assert.match(last(c).text, /Шаг 4 из 6/);
-  c = await say('tg', 1, 1, { type: 'callback', data: 't:1' });
+  c = await say('tg', 1, 1, { type: 'callback', data: 't:2' });
   assert.match(last(c).text, /Шаг 5 из 6/);
   c = await say('tg', 1, 1, { type: 'callback', data: 'py:2' });
   c = await say('tg', 1, 1, { type: 'text', text: 'Разделать на стейки' });
@@ -359,7 +376,7 @@ test('API мини-приложения на Vercel: каталог, сесси�
     await req('PUT', '/api/cart', { platform: 'max', initData, cart: { 41: 1, 9999: 3, 43: 1 } });
     assert.deepEqual((await store.getUser('max', '555')).cart, { 41: 1 }, 'чужие и «по запросу» позиции отброшены');
 
-    const low = await req('POST', '/api/order', { platform: 'max', initData, cart: { 99: 1 }, order: { name: 'Мария', phone: '+79180000000', address: 'Курортный пр., 50' } });
+    const low = await req('POST', '/api/order', { platform: 'max', initData, cart: { 99: 1 }, order: { name: 'Мария', phone: '+79180000000', address: 'Курортный пр., 50', time: 'Завтра 9:00–13:00' } });
     assert.equal(low.status, 422);
     assert.match(low.body.errors.join(), /Минимальный заказ/);
 
@@ -455,7 +472,7 @@ test('админка: вход, защита, товары, фото, катег
     assert.equal(catalog.get().settings.phone_wa, '79184070078');
     await req('POST', '/admin/api/settings/save', { settings: { min_order: '2000' } });
 
-    const r = await orders.create({ platform: 'tg', userId: '77', chatId: '77', source: 'chat', verified: true, cart: { 41: 1 }, name: 'Ольга', phone: '+79180001122', address: 'Виноградная, 2' });
+    const r = await orders.create({ platform: 'tg', userId: '77', chatId: '77', source: 'chat', verified: true, cart: { 41: 1 }, name: 'Ольга', phone: '+79180001122', address: 'Виноградная, 2', time: 'Завтра 9:00–13:00' });
     const list = await req('GET', '/admin/api/orders?filter=active');
     assert.ok(list.body.orders.some(o => o.id === r.order.id));
     outbox.length = 0;
@@ -551,7 +568,7 @@ test('бонусы и приглашения: подарок другу, опл�
   assert.equal((await loyalty.get('tg', '2001')).refCount, 1);
 
   // оформление в чате: переключатель «списать бонусы»
-  await patchUser('tg', '2002', { cart: { 41: 1, 76: 1 }, step: 'confirm', draft: { name: 'Олег', phone: '+79180000001', address: 'Навагинская, 1', time: 'Как можно скорее', pay: 'Наличными' } });
+  await patchUser('tg', '2002', { cart: { 41: 1, 76: 1 }, step: 'confirm', draft: { name: 'Олег', phone: '+79180000001', address: 'Навагинская, 1', time: 'Завтра 9:00–13:00', pay: 'Наличными' } });
   c = await say('tg', 2002, 2002, { type: 'callback', data: 'bu' });
   assert.match(last(c).text, /Бонусами: −300 ₽/);
   assert.match(last(c).text, /К оплате: 8 050 ₽/);
@@ -571,7 +588,7 @@ test('бонусы и приглашения: подарок другу, опл�
   assert.equal((await store.order(id)).bonusEarned, 402);
 
   // второй заказ с бонусами отменён — бонусы вернулись
-  const r = await orders.create({ platform: 'tg', userId: '2002', chatId: '2002', cart: { 41: 1 }, name: 'Олег', phone: '+79180000001', address: 'Навагинская, 1', useBonus: true });
+  const r = await orders.create({ platform: 'tg', userId: '2002', chatId: '2002', cart: { 41: 1 }, name: 'Олег', phone: '+79180000001', address: 'Навагинская, 1', time: 'Завтра 9:00–13:00', useBonus: true });
   assert.ok(r.ok);
   assert.equal(r.order.bonusUsed, Math.min(402, Math.floor(2850 * 0.3)));
   assert.equal((await loyalty.get('tg', '2002')).balance, 402 - r.order.bonusUsed);
@@ -591,7 +608,7 @@ test('бонусы и приглашения: подарок другу, опл�
     assert.match(ses.body.account.ref.link, /^https:\/\/max\.ru\/seafood_sochi_bot\?start=ref_/);
     const again = await req('POST', '/api/session', { platform: 'max', initData });
     assert.equal(again.body.gift, null);
-    const ord = await req('POST', '/api/order', { platform: 'max', initData, cart: { 41: 1 }, order: { name: 'Вера', phone: '+79180000003', address: 'Курортный пр., 1', useBonus: true } });
+    const ord = await req('POST', '/api/order', { platform: 'max', initData, cart: { 41: 1 }, order: { name: 'Вера', phone: '+79180000003', address: 'Курортный пр., 1', time: 'Завтра 9:00–13:00', useBonus: true } });
     assert.equal(ord.body.bonusUsed, 300); assert.equal(ord.body.toPay, 2550);
     const acc = await req('POST', '/api/account', { platform: 'max', initData });
     assert.equal(acc.body.account.bonus.balance, 0);
@@ -668,14 +685,14 @@ test('зоны доставки: расчёт стоимости, заказ с 
 
   // заказ с точкой: доставка в итоге, менеджер видит ссылку на карту
   outbox.length = 0;
-  let r = await orders.create({ platform: 'tg', userId: '4001', chatId: '4001', cart: { 41: 1 }, name: 'Ян', phone: '+79180000004', address: 'Навагинская, 1', geo: center });
+  let r = await orders.create({ platform: 'tg', userId: '4001', chatId: '4001', cart: { 41: 1 }, name: 'Ян', phone: '+79180000004', address: 'Навагинская, 1', time: 'Завтра 9:00–13:00', geo: center });
   assert.equal(r.order.delivery.name, 'Центр Сочи');
   assert.equal(r.order.delivery.price, 300);
   assert.equal(r.order.toPay, 2850 + 300);
   assert.match(orders.customerText(r.order), /Доставка \(Центр Сочи\): 300 ₽/);
   assert.ok(outbox.some(m => /yandex\.ru\/maps\/\?pt=39\.7231,43\.5855/.test(m.view.text)));
   // вне зон — принимаем с пометкой; при строгом режиме — отказ
-  r = await orders.create({ platform: 'tg', userId: '4001', chatId: '4001', cart: { 41: 1 }, name: 'Ян', phone: '+79180000004', address: 'Краснодар', geo: { lat: 45.03, lon: 38.97 } });
+  r = await orders.create({ platform: 'tg', userId: '4001', chatId: '4001', cart: { 41: 1 }, name: 'Ян', phone: '+79180000004', address: 'Краснодар', time: 'Завтра 9:00–13:00', geo: { lat: 45.03, lon: 38.97 } });
   assert.equal(r.order.delivery.outside, true);
   // точка из геометки бота распознаётся без поиска адреса
   const d = await orders.deliveryFor(null, 'Геоточка: https://yandex.ru/maps/?pt=39.7231,43.5855&z=17&l=map', 5000);
@@ -699,7 +716,7 @@ test('зоны доставки: расчёт стоимости, заказ с 
     assert.equal(a.body.zones.at(-1).id, id);
     a = await req('POST', '/admin/api/zone/move', { id, dir: -1 });
     a = await req('POST', '/admin/api/settings/save', { settings: { zone_strict: '1' } });
-    r = await orders.create({ platform: 'tg', userId: '4001', chatId: '4001', cart: { 41: 1 }, name: 'Ян', phone: '+79180000004', address: 'Краснодар', geo: { lat: 45.03, lon: 38.97 } });
+    r = await orders.create({ platform: 'tg', userId: '4001', chatId: '4001', cart: { 41: 1 }, name: 'Ян', phone: '+79180000004', address: 'Краснодар', time: 'Завтра 9:00–13:00', geo: { lat: 45.03, lon: 38.97 } });
     assert.equal(r.ok, false); assert.match(r.errors[0], /вне зоны доставки/);
     await req('POST', '/admin/api/settings/save', { settings: { zone_strict: '0' } });
     a = await req('POST', '/admin/api/zone/delete', { id });
