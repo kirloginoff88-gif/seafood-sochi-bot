@@ -30,8 +30,30 @@ function linesText(lines) {
   return lines.map(l => `• ${esc(l.name)} — ${l.qtyLabel} — ${l.ask ? 'цена по запросу' : (l.approx ? '≈ ' : '') + P.rub(l.sum)}`).join('\n');
 }
 
+function deliveryAfterCutoff(now = new Date()) {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Moscow', hour: '2-digit', hourCycle: 'h23',
+  }).format(now));
+  return hour >= 15;
+}
+
+function isSameDayTime(time) {
+  return /^(?:Сегодня(?:\s|$)|Как можно скорее$)/i.test(String(time || '').trim());
+}
+
+function availableTimeSlots(slots, now = new Date()) {
+  return deliveryAfterCutoff(now) ? slots.filter(t => !isSameDayTime(t)) : slots;
+}
+
+function deliveryTimeError(time, now = new Date()) {
+  return deliveryAfterCutoff(now) && (!String(time || '').trim() || isSameDayTime(time))
+    ? 'После 15:00 МСК доставка возможна только на следующий день. Выберите время на завтра.' : null;
+}
+
 function validate(input) {
   const errors = [];
+  const timeError = deliveryTimeError(input.time);
+  if (timeError) errors.push(timeError);
   const name = String(input.name || '').trim().slice(0, 80);
   const phone = String(input.phone || '').trim().slice(0, 40);
   const address = String(input.address || '').trim().slice(0, 300);
@@ -219,4 +241,4 @@ async function setFinalSum(id, sum, by) {
   return o;
 }
 
-module.exports = { deliveryFor, deliveryText, toPay, create, validate, summarize, linesText, customerText, managerView, setStatus, setFinalSum, refreshManagerCards, notifyCustomer, minOrder, STATUS, esc };
+module.exports = { deliveryFor, deliveryText, toPay, create, validate, summarize, linesText, customerText, managerView, setStatus, setFinalSum, refreshManagerCards, notifyCustomer, minOrder, deliveryAfterCutoff, isSameDayTime, availableTimeSlots, deliveryTimeError, STATUS, esc };
