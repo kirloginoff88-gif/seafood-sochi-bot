@@ -62,6 +62,8 @@ test('доставка после 15:00 МСК доступна только н�
   assert.deepEqual(orders.availableTimeSlots(slots, cutoff), ['Завтра 9:00–13:00']);
   assert.match(orders.deliveryTimeError('Сегодня 15:00–21:00', cutoff), /только на следующий день/);
   assert.match(orders.deliveryTimeError('Как можно скорее', cutoff), /только на следующий день/);
+  assert.match(orders.deliveryTimeError('Через час', cutoff), /только на следующий день/);
+  assert.match(orders.deliveryTimeError('Завтра ночью', cutoff), /только на следующий день/);
   assert.equal(orders.deliveryTimeError('Завтра 9:00–13:00', cutoff), null);
   assert.equal(orders.deliveryTimeError('Сегодня 15:00–21:00', before), null);
 });
