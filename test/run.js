@@ -50,6 +50,21 @@ const hub = require('../src/hub');
 const bot = require('../src/bot');
 const store = require('../src/store');
 const config = require('../src/config');
+const orders = require('../src/orders');
+
+test('доставка после 15:00 МСК доступна только на следующий день', () => {
+  const before = new Date('2026-06-01T11:59:59Z'); // 14:59:59 МСК
+  const cutoff = new Date('2026-06-01T12:00:00Z'); // 15:00 МСК
+  const slots = ['Сегодня 15:00–21:00', 'Завтра 9:00–13:00'];
+  assert.equal(orders.deliveryAfterCutoff(before), false);
+  assert.equal(orders.deliveryAfterCutoff(cutoff), true);
+  assert.deepEqual(orders.availableTimeSlots(slots, before), slots);
+  assert.deepEqual(orders.availableTimeSlots(slots, cutoff), ['Завтра 9:00–13:00']);
+  assert.match(orders.deliveryTimeError('Сегодня 15:00–21:00', cutoff), /только на следующий день/);
+  assert.match(orders.deliveryTimeError('Как можно скорее', cutoff), /только на следующий день/);
+  assert.equal(orders.deliveryTimeError('Завтра 9:00–13:00', cutoff), null);
+  assert.equal(orders.deliveryTimeError('Сегодня 15:00–21:00', before), null);
+});
 
 // ---- поддельные платформы: всё, что бот отправляет, складываем в outbox
 const outbox = [];
