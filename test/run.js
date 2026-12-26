@@ -221,7 +221,7 @@ test('чат-бот: от /start до заказа, менеджер подтв�
   assert.match(last(c).text, /Шаг 3 из 6/);
   c = await say('tg', 1, 1, { type: 'text', text: 'Навагинская, 9, кв 12' });
   assert.match(last(c).text, /Шаг 4 из 6/);
-  c = await say('tg', 1, 1, { type: 'callback', data: 't:1' });
+  c = await say('tg', 1, 1, { type: 'callback', data: 't:2' });
   assert.match(last(c).text, /Шаг 5 из 6/);
   c = await say('tg', 1, 1, { type: 'callback', data: 'py:2' });
   c = await say('tg', 1, 1, { type: 'text', text: 'Разделать на стейки' });
